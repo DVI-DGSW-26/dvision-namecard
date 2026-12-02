@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { BulkCardDownload, type BulkCardTarget } from "@/components/BulkCardDownload";
 import { EditSlugDialog } from "@/components/EditSlugDialog";
 import { Input, Select } from "@/components/form";
 import { SearchIcon } from "@/components/icons";
@@ -167,6 +168,33 @@ export function EmployeeTable() {
   // 마지막 요청만 상태에 반영합니다.
   const requestRef = useRef(0);
 
+  /**
+   * 명함 파일 일괄 받기용 선택. 이 표의 선택은 그 용도 하나뿐입니다(데이터를 바꾸지 않음).
+   *
+   * id 만 들고 있어서 페이지·필터를 바꿔도 남습니다. 받을 때는 사람마다 slug·이름이
+   * 필요한데 다른 페이지에서 고른 사람은 지금 items 에 없으므로, 본 적 있는 행을
+   * seenRowsRef 에 모아 두고 받기 버튼을 누를 때 찾습니다. 고를 수 있는 건 화면에
+   * 나왔던 행뿐이라 선택된 id 는 전부 여기 있습니다.
+   */
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const seenRowsRef = useRef(new Map<string, EmployeeListItem>());
+  const selectedTargets = useCallback(
+    (): BulkCardTarget[] =>
+      [...selected].flatMap((id) => {
+        const row = seenRowsRef.current.get(id);
+        return row ? [{ slug: row.slug, nameKo: row.nameKo }] : [];
+      }),
+    [selected],
+  );
+  const toggleRow = useCallback((id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
   useEffect(() => {
     const requestId = ++requestRef.current;
     const controller = new AbortController();
@@ -178,6 +206,7 @@ export function EmployeeTable() {
       })
       .then((body) => {
         if (requestId !== requestRef.current) return;
+        body.items.forEach((row) => seenRowsRef.current.set(row.id, row));
         setResult({ key: queryKey, body });
         setFailure(null);
       })
@@ -204,6 +233,17 @@ export function EmployeeTable() {
   const lastPage = Math.max(1, Math.ceil(total / pageSize));
   const firstRow = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const lastRow = Math.min(page * pageSize, total);
+
+  // 머리줄 체크박스는 이 페이지에 보이는 행만 고르고 풉니다. 다른 페이지 선택은 건드리지 않습니다.
+  const pageAllSelected = items.length > 0 && items.every((row) => selected.has(row.id));
+  const togglePage = useCallback(() => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      const all = items.every((row) => next.has(row.id));
+      items.forEach((row) => (all ? next.delete(row.id) : next.add(row.id)));
+      return next;
+    });
+  }, [items]);
 
   /** 목록을 다시 받아옵니다. 관리 동작은 전부 성공 후 이걸 부릅니다. */
   const refresh = useCallback(() => setReloadNonce((n) => n + 1), []);
@@ -393,6 +433,23 @@ export function EmployeeTable() {
         </p>
       ) : null}
 
+      {/* 고른 사람이 있을 때만 나옵니다. 받은 뒤에도 선택을 비우지 않습니다 — 형식을 바꿔 한 번 더 받는 일이 흔합니다(PDF 받고 AI 도). */}
+      {selected.size > 0 ? (
+        <div className="flex flex-col gap-sibling rounded-xl border border-brand-line bg-brand-soft p-4">
+          <div className="flex items-center justify-between gap-sibling">
+            <p className="text-sm font-semibold text-brand-fg tabular-nums">{selected.size}명 선택</p>
+            <button
+              type="button"
+              onClick={() => setSelected(new Set())}
+              className="h-9 rounded-md px-3 text-xs font-medium text-fg-muted transition-colors hover:bg-surface hover:text-fg"
+            >
+              선택 해제
+            </button>
+          </div>
+          <BulkCardDownload count={selected.size} getTargets={selectedTargets} />
+        </div>
+      ) : null}
+
       {/*
         md 미만 — 카드 리스트.
         7열 표를 가로 스크롤로 밀어 넣으면 이름 말고는 아무것도 안 보입니다.
@@ -411,6 +468,13 @@ export function EmployeeTable() {
           <ul className="flex flex-col gap-sibling">
             {items.map((row) => (
               <li key={row.id} className="flex gap-sibling rounded-xl border border-edge bg-surface p-4">
+                <input
+                  type="checkbox"
+                  checked={selected.has(row.id)}
+                  onChange={() => toggleRow(row.id)}
+                  aria-label={`${row.nameKo} 선택`}
+                  className="mt-2 size-4 shrink-0 accent-brand"
+                />
                 {/* min-w-0 이 없으면 긴 이메일이 카드 밖으로 삐져나갑니다. */}
                 <div className="flex min-w-0 flex-1 flex-col gap-tight">
                   <div className="flex items-start justify-between gap-sibling">
@@ -477,6 +541,16 @@ export function EmployeeTable() {
         <table className="w-full border-collapse text-left">
           <thead className="bg-surface-2">
             <tr>
+              <th scope="col" className="w-10 py-3 pl-4">
+                <input
+                  type="checkbox"
+                  checked={pageAllSelected}
+                  onChange={togglePage}
+                  disabled={items.length === 0}
+                  aria-label="이 페이지 전체 선택"
+                  className="size-4 accent-brand"
+                />
+              </th>
               {["이름", "부서", "직위", "이메일", "수정일", "상태", "권한", "관리"].map((label) => (
                 <th
                   key={label}
@@ -491,19 +565,28 @@ export function EmployeeTable() {
           <tbody>
             {isLoading && items.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-4 py-10 text-center text-sm text-fg-subtle">
+                <td colSpan={9} className="px-4 py-10 text-center text-sm text-fg-subtle">
                   불러오는 중…
                 </td>
               </tr>
             ) : items.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-4 py-10 text-center text-sm text-fg-subtle">
+                <td colSpan={9} className="px-4 py-10 text-center text-sm text-fg-subtle">
                   조건에 맞는 직원이 없습니다.
                 </td>
               </tr>
             ) : (
               items.map((row) => (
                 <tr key={row.id} className="border-t border-line hover:bg-surface-2">
+                  <td className="py-2 pl-4">
+                    <input
+                      type="checkbox"
+                      checked={selected.has(row.id)}
+                      onChange={() => toggleRow(row.id)}
+                      aria-label={`${row.nameKo} 선택`}
+                      className="size-4 accent-brand"
+                    />
+                  </td>
                   <td className={CELL}>
                     {/* 이름을 누르면 관리자가 그 사람 명함을 대신 편집합니다. */}
                     <Link
