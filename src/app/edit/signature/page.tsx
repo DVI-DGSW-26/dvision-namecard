@@ -5,6 +5,7 @@ import { LANGS, cardName } from "@/lib/lang";
 import { renderSignature, renderSignatureText } from "@/lib/signature";
 import { SignatureStaleBanner } from "@/components/SignatureStaleBanner";
 import { AppShell } from "@/components/AppShell";
+import { PrintDownload } from "./PrintDownload";
 import { SignaturePanel, type SignatureVariant } from "./SignaturePanel";
 
 /**
@@ -115,6 +116,11 @@ export default async function SignaturePage({ searchParams }: Props) {
 
         <div className="mt-section">
           <SignaturePanel employeeId={employee.id} variants={variants} />
+        </div>
+
+        {/* 언어 규칙은 서명 탭과 같습니다 — 영문명이 없으면 영문 파일도 없습니다. */}
+        <div className="mt-section">
+          <PrintDownload slug={employee.slug} langs={langs} />
         </div>
       </div>
     </AppShell>

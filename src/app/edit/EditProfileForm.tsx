@@ -417,7 +417,7 @@ export function EditProfileForm({
             href="/edit/signature"
             className="mt-sibling inline-block text-sm font-semibold text-brand-fg hover:text-brand-hover hover:underline"
           >
-            이메일 서명 받기 →
+            이메일 서명 · 인쇄용 명함 파일 받기 →
           </a>
         </header>
 

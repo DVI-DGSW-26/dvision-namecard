@@ -36,8 +36,8 @@ import { employeeBySlug } from "@/lib/api";
  * 400px 로 줄어든 화면에서는 시안 20px 짜리 주소가 8.9px 이 되어 안 읽힙니다.
  * 배치는 시안을 따르되 글자 크기는 이 0.44 를 통과하는 값으로 둡니다.
  */
-const W = 900;
-const H = 500;
+export const W = 900;
+export const H = 500;
 
 const PRETENDARD = "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@1.3.9/packages/pretendard/dist/public/static";
 
@@ -139,21 +139,36 @@ function RoleLine({ parts, size, color }: { parts: string[]; size: number; color
   );
 }
 
+/** 카드에 박히는 로고 두 개. */
+export type CardAssets = { symbol: string; wordmark: string };
+
+/** 로고의 공개 주소. satori 가 직접 받아 갑니다. */
+export function brandAssetUrls(): CardAssets {
+  const base = process.env.NEXT_PUBLIC_BASE_URL?.replace(/\/+$/, "") ?? "";
+  return { symbol: `${base}/brand/symbol.png`, wordmark: `${base}/brand/wordmark.png` };
+}
+
 /**
- * PNG 를 구워 base64 로 돌려줍니다. 퇴사자·없는 slug 는 null 입니다.
+ * 명함 한 장의 JSX. 퇴사자·없는 slug 는 null 입니다.
  *
- * unstable_cache 는 JSON 으로 저장하므로 ArrayBuffer 를 그대로 담을 수 없습니다.
- * base64 로 바꿔서 넣고 꺼낼 때 되돌립니다. (600x340 PNG 라 수십 KB 수준입니다)
+ * PNG(서명·공개 카드)와 인쇄 파일(lib/card-print.ts — SVG·PDF·AI)이 이 함수 하나를
+ * 같이 씁니다. 굽는 엔진만 다르고 배치는 한 벌이라, 화면 명함과 종이 명함이 어긋나지
+ * 않습니다.
  *
  * notFound() 를 여기서 부르지 않는 이유: 캐시 안에서 던지면 "없음" 이라는 결과가
  * 예외로 저장돼 다음 요청에서 되살아납니다. 없음은 null 로 돌려주고 판단은 밖에서 합니다.
  */
-async function renderCard(slug: string, lang: Lang): Promise<string | null> {
+export async function cardElement(
+  slug: string,
+  lang: Lang,
+  /** 로고 주소를 바꿔 끼울 때(인쇄 파일은 data URI 로 넣습니다 — lib/card-print.ts). */
+  assets?: CardAssets,
+): Promise<React.ReactElement | null> {
   const employee = await employeeBySlug(slug);
   if (!employee || employee.status === "RESIGNED") return null;
 
   const { company } = employee;
-  const base = process.env.NEXT_PUBLIC_BASE_URL?.replace(/\/+$/, "") ?? "";
+  const logos = assets ?? brandAssetUrls();
   const en = lang === "en";
 
   const brand = safeColor(company.brandColor);
@@ -323,10 +338,7 @@ async function renderCard(slug: string, lang: Lang): Promise<string | null> {
     Math.min(Math.max(275, contactsFloor), officesTop - contactsHeight - 12),
   );
 
-  const [regular, semibold] = await loadFonts();
-
-  const image = new ImageResponse(
-    (
+  return (
       <div
         style={{
           position: "relative",
@@ -363,7 +375,7 @@ async function renderCard(slug: string, lang: Lang): Promise<string | null> {
         {/* 신원 — 심볼 · 이름 · 영문명 */}
         <div style={{ position: "absolute", left: 48, top: 47, display: "flex", flexDirection: "column" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={`${base}/brand/symbol.png`} width={64} height={64} alt="" />
+          <img src={logos.symbol} width={64} height={64} alt="" />
           {/*
             자간 7 은 한글 이름(세 글자)을 시안만큼 벌려 놓는 값입니다. 영문 이름에
             그대로 주면 글자 사이가 벌어져 단어로 안 읽힙니다.
@@ -418,7 +430,7 @@ async function renderCard(slug: string, lang: Lang): Promise<string | null> {
             600x120 원본을 5:1 그대로 줄입니다.
           */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={`${base}/brand/wordmark.png`} width={125} height={25} alt="" />
+          <img src={logos.wordmark} width={125} height={25} alt="" />
           {certLine ? (
             <div style={{ display: "flex", marginTop: 14, fontSize: certSize, fontWeight: 600, color: brand }}>
               {certLine}
@@ -478,17 +490,29 @@ async function renderCard(slug: string, lang: Lang): Promise<string | null> {
           </div>
         ) : null}
       </div>
-    ),
-    {
-      width: W,
-      height: H,
-      fonts: [
-        { name: "Pretendard", data: regular, weight: 400, style: "normal" },
-        { name: "Pretendard", data: semibold, weight: 600, style: "normal" },
-      ],
-    },
   );
+}
 
+/** satori 에 넘기는 폰트 목록. PNG·SVG 가 같은 폰트로 구워야 글자 폭이 같습니다. */
+export async function cardFonts() {
+  const [regular, semibold] = await loadFonts();
+  return [
+    { name: "Pretendard", data: regular, weight: 400 as const, style: "normal" as const },
+    { name: "Pretendard", data: semibold, weight: 600 as const, style: "normal" as const },
+  ];
+}
+
+/**
+ * PNG 를 구워 base64 로 돌려줍니다. 퇴사자·없는 slug 는 null 입니다.
+ *
+ * unstable_cache 는 JSON 으로 저장하므로 ArrayBuffer 를 그대로 담을 수 없습니다.
+ * base64 로 바꿔서 넣고 꺼낼 때 되돌립니다. (900x500 PNG 라 수십 KB 수준입니다)
+ */
+async function renderCard(slug: string, lang: Lang): Promise<string | null> {
+  const element = await cardElement(slug, lang);
+  if (!element) return null;
+
+  const image = new ImageResponse(element, { width: W, height: H, fonts: await cardFonts() });
   return Buffer.from(await image.arrayBuffer()).toString("base64");
 }
 
