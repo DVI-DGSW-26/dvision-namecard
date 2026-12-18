@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { destroySession } from "@/lib/auth";
 import { SSO_BACK_COOKIE } from "@/lib/oidc";
 import { safeRedirect } from "@/lib/safe-redirect";
-import { clearSsoSession, renewSsoSession, setSsoSession } from "@/lib/sso-session";
+import { clearSsoSession, endSsoSession, renewSsoSession, setSsoSession } from "@/lib/sso-session";
 
 /**
  * /api/auth/refresh — SSO 세션 갱신. 갱신은 이 경로 한 곳에서만 합니다.
@@ -10,6 +11,7 @@ import { clearSsoSession, renewSsoSession, setSsoSession } from "@/lib/sso-sessi
  *
  *   GET  ?next=  proxy 가 세션이 끝난 페이지 이동을 이리로 보냅니다. 갱신하고 원래 주소로.
  *   POST         화면(SessionKeeper)이 세션이 끝나기 전에 부릅니다. JSON 으로 답합니다.
+ *   DELETE       로그아웃. 통합 로그인까지 끝냅니다. ssoEnded 가 false 면 통합 로그인은 남아 있습니다.
  *
  * 갱신이 실패하면 세션을 지우고 버튼 없이 바로 통합 로그인으로 보냅니다. SSO 가
  * 살아 있으면 화면 없이 돌아옵니다. 다녀온 직후(dvi_sso_back) 또 실패하면 다시
@@ -53,4 +55,10 @@ export async function POST(req: NextRequest) {
   );
   if (result.clear) clearSsoSession(res);
   return res;
+}
+
+export async function DELETE(req: NextRequest) {
+  const ssoEnded = await endSsoSession(req);
+  await destroySession();
+  return NextResponse.json({ ssoEnded });
 }

@@ -112,6 +112,32 @@ export function clearSsoSession(res: NextResponse): void {
   res.cookies.set(SSO_EXP_COOKIE, "", { path: "/", maxAge: 0 });
 }
 
+/**
+ * 통합 로그인 세션을 끝냅니다. 다른 사내 서비스에서도 로그아웃됩니다.
+ * refresh token 이 없으면(공용 비밀번호 로그인) 끝낼 것이 없습니다.
+ */
+export async function endSsoSession(req: NextRequest): Promise<boolean> {
+  const refreshToken = req.cookies.get(SSO_REFRESH_COOKIE)?.value;
+  if (!refreshToken) return true;
+  try {
+    const meta = await discover(process.env.OIDC_ISSUER ?? "");
+    if (!meta.end_session_endpoint) return false;
+    const form = new URLSearchParams({
+      refresh_token: refreshToken,
+      client_id: process.env.OIDC_CLIENT_ID ?? "dding-dong",
+    });
+    if (process.env.OIDC_CLIENT_SECRET) form.set("client_secret", process.env.OIDC_CLIENT_SECRET);
+    const res = await fetch(meta.end_session_endpoint, {
+      method: "POST",
+      body: form,
+      signal: AbortSignal.timeout(5000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export type RenewResult =
   | { kind: "fresh" }
   | { kind: "renewed"; session: Session; token: TokenResponse }

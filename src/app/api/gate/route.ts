@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { authenticate, createSession, destroySession } from "@/lib/auth";
+import { authenticate, createSession } from "@/lib/auth";
 
 /**
  * 이메일 + 비밀번호 검증 → 세션 쿠키 발급.
@@ -107,10 +107,4 @@ export async function POST(request: NextRequest) {
     못 들어갑니다. 강제는 화면(/edit/password)과 middleware 가 맡습니다.
   */
   return NextResponse.json({ ok: true, mustChangePassword: auth.mustChangePassword });
-}
-
-/** 로그아웃 — 세션 쿠키를 제거합니다. */
-export async function DELETE() {
-  await destroySession();
-  return NextResponse.json({ ok: true });
 }
